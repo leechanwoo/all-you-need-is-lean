@@ -4,3 +4,7 @@ defaultTargets = ["AllYouNeedIsLean"]
 
 [[lean_lib]]
 name = "AllYouNeedIsLean"
+
+[[lean_exe]]
+name = "stlc"
+root = "Main"
