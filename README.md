@@ -30,7 +30,20 @@ nix flake check
 - 편집기는 프로젝트 전용 `.nix-vscode/`에 사용자 데이터와 홈을 분리합니다. 개인 VS Code 설정이나 확장, 홈의 Git 설정을 공유하지 않습니다. 이 디렉터리는 커밋하지 않습니다.
 - Lean 버전을 변경할 때는 nixpkgs와 `lean-toolchain`을 함께 갱신합니다. `nix flake check`가 버전 일치 여부와 깨끗한 소스에서의 Lake 빌드를 검사합니다.
 
-SHA-256 Git 저장소에서 Nix가 `unknown object format 'sha256'`을 보고하면 저장소 루트에서 `nix develop path:.`, `nix flake check path:.`를 사용하세요. 경로 입력은 Git 무시 파일도 스토어로 복사할 수 있으므로 개인 파일이 없는 깨끗한 체크아웃에서 사용하세요.
+### SHA-256 저장소에서 최초 한 번 설치
+
+Nix 2.35.6의 libgit2는 이 저장소를 읽는 단계에서 `unknown object format 'sha256'` 오류를 냅니다. [설치 스크립트](nix/install.sh)는 잠금 파일의 nixpkgs로 [호환 실행기](nix/compat.nix)를 빌드합니다. 기존 Nix보다 `~/.local/bin`이 PATH에서 앞에 있어야 합니다. 이미 `~/.local/bin/nix`가 있으면 설치를 중단합니다.
+
+```sh
+bash nix/install.sh
+hash -r
+nix flake check
+nix develop -c lake build
+```
+
+- 실행기는 설치한 저장소 루트에서만 `nix flake check`, `nix develop`, `nix develop -c …`, `nix run .#code`를 처리합니다. 다른 위치와 명령은 기존 Nix에 전달합니다. 데몬과 Git 형식은 유지합니다.
+- Git이 추적하는 현재 작업 파일을 임시 경로에 복사하여 flake 입력으로 사용합니다. 미커밋 수정이 반영되며 새 파일은 먼저 `git add`로 등록합니다. 개발 셸과 Lake는 원래 작업 디렉터리에서 실행됩니다. 이 방식은 Git 리비전 메타데이터를 제공하지 않으며 임시 입력에 대한 잠금 파일 변경은 원본에 기록되지 않습니다.
+- `bash nix/test.sh`로 파일 선택과 인수 전달을 검사합니다. 저장소를 옮기거나 실행기를 갱신할 때는 `readlink ~/.local/bin/nix`가 이 프로젝트의 `-nix-lean-sha256` 링크인지 확인하고 해당 링크만 제거한 뒤 재설치합니다. 제거하면 기존 Nix가 다시 선택됩니다.
 
 ## 첫 번역
 
