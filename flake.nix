@@ -40,12 +40,12 @@
         in {
           inherit code;
           check = pkgs.runCommandCC "all-you-need-is-lean-check" {
-            nativeBuildInputs = [ pkgs.lean4 pkgs.git ];
+            nativeBuildInputs = [ pkgs.lean4 pkgs.git pkgs.actionlint ];
             src = lib.fileset.toSource {
               root = ./.;
               fileset = lib.fileset.unions [
                 ./lakefile.toml ./lake-manifest.json ./lean-toolchain ./AllYouNeedIsLean.lean ./AllYouNeedIsLean ./Audit.lean
-                ./Main.lean ./Tests.lean ./test.sh ./examples
+                ./Main.lean ./Tests.lean ./test.sh ./examples ./policy ./.github/workflows
               ];
             };
           } ''
@@ -54,7 +54,8 @@
             cd project
             export HOME="$TMPDIR"
             test "$(cat lean-toolchain)" = "leanprover/lean4:v${pkgs.lean4.version}"
-            lake build stlc
+            actionlint .github/workflows/verify.yml
+            lake build stlc Contracts
             lake env bash test.sh
             touch "$out"
           '';

@@ -1,6 +1,6 @@
 name = "all-you-need-is-lean"
 version = "0.1.0"
-defaultTargets = ["AllYouNeedIsLean"]
+defaultTargets = ["AllYouNeedIsLean", "Contracts"]
 
 [[lean_lib]]
 name = "AllYouNeedIsLean"
@@ -8,3 +8,7 @@ name = "AllYouNeedIsLean"
 [[lean_exe]]
 name = "stlc"
 root = "Main"
+
+[[lean_lib]]
+name = "Contracts"
+srcDir = "policy"

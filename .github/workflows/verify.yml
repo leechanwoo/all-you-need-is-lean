@@ -1,0 +1,70 @@
+name: Verify
+on:
+  push:
+    branches: [main]
+  pull_request:
+  pull_request_review:
+    types: [submitted, dismissed]
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Fetch candidate and trusted base without persisting credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          format=sha1
+          if [ "${#GITHUB_SHA}" = 64 ]; then format=sha256; fi
+          git init -q --object-format="$format"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$AUTH"
+          export AUTH
+          git --config-env=http.extraheader=AUTH fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          if [[ "$BASE" =~ ^0+$ ]]; then exit 0; fi
+          git --config-env=http.extraheader=AUTH fetch --no-tags --depth=1 origin "$BASE"
+      - name: Compare with trusted policy and require review on protected changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [[ "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE:policy/guard.sh"; then
+            echo "::warning::No base policy yet. Initial policy requires owner review."
+            status=3
+          else
+            git show "$BASE:policy/guard.sh" > "$RUNNER_TEMP/guard.sh"
+            status=0
+            bash "$RUNNER_TEMP/guard.sh" "$BASE" "$GITHUB_SHA" || status=$?
+          fi
+          if [ "$status" = 3 ]; then
+            if [ -z "$PR" ]; then
+              echo "::warning::Post-push checks cannot enforce pre-merge approval. Require protected PRs."
+            else
+              gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" |
+                jq -e --arg head "$HEAD_SHA" --arg owner "$GITHUB_REPOSITORY_OWNER" '
+                  add | map(select(.user.type == "User" and .user.login == $owner and
+                    (.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")))
+                  | last | .state == "APPROVED" and .commit_id == $head'
+            fi
+          else
+            exit "$status"
+          fi
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+      - name: Build, check contracts, and run negative controls
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/project"
+          git archive "$GITHUB_SHA" | tar -x -C "$RUNNER_TEMP/project"
+          cd "$RUNNER_TEMP/project"
+          nix flake check -L
+          nix develop -c lake build

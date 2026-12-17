@@ -2,6 +2,10 @@
 
 Lean 4로 STLC + Bool 프로그램을 Universal Core v0 트리로 번역하고, 그 트리와 원본의 평가 결과가 일치함을 증명합니다. CLI는 Core에서 STLC를 복원하고, Lean이 다시 검사할 수 있는 프로그램과 증명을 생성합니다.
 
+[헌법](CONSTITUTION.md) · [작업 지침](AGENTS.md) · [로드맵](ROADMAP.md) · [신뢰 경계](docs/TCB.md) · [설계 결정](docs/adr/0001-bootstrap.md)
+
+최종 목표는 특정 기초 체계에 종속되지 않는 자기 기술·자기 호스팅 가능한 범용 수학적 메타 언어입니다. Lean은 최초 부트스트랩 도구이고 STLC는 첫 검증 사례입니다.
+
 ## 시작하기
 
 Flakes를 사용할 수 있는 Nix 환경에서 저장소 루트를 엽니다. Apple Silicon macOS와 x86_64 및 ARM64 Linux를 대상으로 합니다.
@@ -51,9 +55,10 @@ Term ::= true | false | var Nat | lam Ty Term | app Term Term | if Term Term Ter
 Tree ::= atom Nat | slot Nat | binder Tree Tree | pair Tree Tree | select Tree Tree Tree
 ```
 
+- 구분자는 ASCII 공백, 탭, CR, LF입니다. 자연수는 십진 숫자로 쓰며 숫자 사이에 밑줄 하나를 허용합니다. `var 00_1`은 `var 1`로 정규화됩니다. 빈 숫자, 부호, 연속 밑줄, 잘못된 키워드와 남는 토큰은 거부합니다.
 - `encode`와 `decode`는 열린 항과 타입 오류가 있는 항도 구문 그대로 다룹니다. 복원 단위는 AST이며 공백과 원문 서식은 보존하지 않습니다.
 - `binder`의 두 번째 자식에서 인덱스 범위가 확장됩니다. STLC 해석에서 원자 0과 1은 거짓과 참, 타입 위치의 2는 Bool입니다. `pair`는 타입 위치에서 화살표, 항 위치에서 적용입니다. 이 규약에 맞지 않는 트리는 디코더가 거부합니다.
-- `lean`은 닫힌 유타입 항을 받습니다. 출력은 Lean의 귀납적 자료형으로 표현한 원본과 Core 트리, 결과값, 세 정리입니다. 실행 한도는 512회 전이입니다. 입력 오류나 한도 초과 시 오류를 표준 오류로 보내고 실패 상태로 종료합니다.
+- `lean`은 닫힌 유타입 항을 받습니다. 출력은 Lean의 귀납적 자료형으로 표현한 원본과 Core 트리, 결과값, 세 정리입니다. 실행 한도는 기본 512회 전이이며 `stlc lean 2048`처럼 조정할 수 있습니다. 파서의 재귀 한도는 이 값과 별개로 토큰 수에서 결정됩니다. 입력 오류나 한도 초과 시 오류를 표준 오류로 보내고 실패 상태로 종료합니다.
 
 ## v0.1 증명 범위
 
@@ -65,15 +70,22 @@ Tree ::= atom Nat | slot Nat | binder Tree Tree | pair Tree Tree | select Tree T
 | [M3–4](AllYouNeedIsLean/Core.lean) | 모든 STLC AST의 왕복, 디코딩에 성공한 트리의 역방향 복원, 타입·치환·단일 전이·다단계 계산의 보존과 반영. Core는 자체 전이 함수를 사용하며 추가 Bool 관찰 결과가 없습니다. |
 | [M5–6](AllYouNeedIsLean/Backend.lean) | 동일한 전이 한도에서 두 실행 함수가 일치합니다. 생성된 파일에서 `typed`는 원본 타입, `recovered`는 복원, `verified`는 실제 Core 계산으로부터 원본과 대상의 값 도달을 증명합니다. |
 
+## 원문에서 출력까지
+
+1. [Lexer](AllYouNeedIsLean/Lexer.lean)의 `Lex`와 `Digits`가 입력 문자열의 UTF-8 바이트에서 어휘와 수의 의미를 정의합니다. `lex_iff`, `number_iff`가 실행 함수와의 양방향 대응을 증명합니다.
+2. [Parser](AllYouNeedIsLean/Parser.lean)의 `TyG`, `TermG`, `TreeG`는 입력·결과·미소비 접미부의 관계입니다. [Text](AllYouNeedIsLean/Text.lean)의 `Correct.read`는 정확히 입력 전체가 문법에 맞을 때 성공함을 보입니다. `Correct.unique`, `Correct.reject`, `Correct.trailing` 및 재귀 한도의 충분성을 검증합니다. 두 출력기의 AST 왕복과 정규화는 `read_term`, `read_tree`, `normalize_text`, `text_roundtrip`, `text_reverse`로 확인합니다.
+3. [Surface](AllYouNeedIsLean/Surface.lean)는 출력기와 별도로 생성자, 선언, 증명 항, 표시 명령의 구체적인 문자열 문법과 해석을 정의합니다. [EndToEnd](AllYouNeedIsLean/EndToEnd.lean)의 `translate_correct`는 실제 [translate](AllYouNeedIsLean/Codec.lean)가 생성한 파일에 대해 원문 AST, 타입, 복원과 평가 명제, 표시값, 추가 관찰 부재를 연결합니다.
+4. `success_iff`는 원문이 닫힌 유타입 항이며 주어진 전이 한도 안에 값에 도달할 때 정확히 성공함을 보입니다. `translate_total`은 모든 해당 항에 대해 어떤 한도 이상에서는 항상 성공하며 결과가 동일함을 증명합니다. `encode_iff`와 `decode_iff`는 두 구문 변환의 성공 조건도 따로 고정합니다.
+
 ## 자동 검사와 신뢰 경계
 
-`nix flake check`는 별도 빌드 디렉터리에서 CLI와 검사를 실행합니다. 개발 셸에서는 `lake build stlc && lake env bash test.sh`로 반복할 수 있습니다.
+`nix flake check`는 별도 빌드 디렉터리에서 CLI와 검사를 실행합니다. 개발 셸에서는 `lake build stlc Contracts && lake env bash test.sh`로 반복할 수 있습니다.
 
-- [Audit.lean](Audit.lean)은 라이브러리의 `AllYouNeedIsLean` 이름공간에서 공개 정리의 전이적 공리 의존성을 검사합니다. 허용 목록은 Lean 표준 공리 `propext`와 `Quot.sound`입니다. `sorryAx`, `Classical.choice` 등 그 밖의 공리가 발견되면 실패합니다. 검사 자체도 `sorry`와 임의 공리를 주입해 시험합니다.
+- [Audit.lean](Audit.lean)은 라이브러리 및 [계약](policy/Contracts.lean) 모듈의 정리 의존성을 전이적으로 검사하고 [필수 정리](policy/required.txt)가 감사에서 빠지면 실패합니다. 허용 목록은 Lean 표준 공리 `propext`와 `Quot.sound`입니다. `sorryAx`, `Classical.choice` 등 그 밖의 공리가 발견되면 실패합니다. 검사 자체도 `sorry`와 임의 공리를 주입해 시험합니다.
 - [Tests.lean](Tests.lean)은 항 생성자 1–5개, 변수 인덱스 0·1, 람다 인자 타입 Bool 또는 Bool → Bool인 AST 1,324개를 전수 검사합니다. 열린 항과 타입 오류도 포함합니다.
 - 시드 `20261217`로 닫힌 Bool 항 10,000건을 생성해 텍스트 왕복, 타입, 단일 전이, 독립적인 지시값과 양쪽 실행 결과를 비교합니다. 첫 32건은 Lean 코드로 출력해 다시 검사하고 지시값과 대조합니다.
 - [test.sh](test.sh)는 실제 CLI의 입출력, 오류 처리, 인덱스 변경·분기 반전·전이 예산 0으로 평가를 거부하는 변이의 검출을 확인합니다.
+- [음성 검사](policy/negative.sh)는 정리 삭제·개명·약화, 양쪽 의미론의 상수화, 감사 누락을 주입합니다. 외부 입력 `true`를 원본과 대상에서 함께 `false`로 인쇄하면 그 파일 자체는 Lean 검사를 통과하지만 독립 출력 문법 증명이 실패하는 경우도 재현합니다.
+- [CI](.github/workflows/verify.yml)는 신뢰하는 기준 커밋과 정책 변경을 비교합니다. 실제 관리자 승인 및 원격 브랜치 보호에는 [저장소 외부 절차](docs/TCB.md)가 필요합니다.
 
-증명은 파싱된 AST에서 시작합니다. [텍스트 파서와 출력기](AllYouNeedIsLean/Codec.lean), 파일 입출력, Lean 컴파일러와 런타임의 정확성은 별도 증명이 없습니다. 생성된 정리는 파일에 적힌 원본 AST를 기준으로 합니다. 외부 입력 파일과의 일치는 테스트로 확인합니다. 커널과 허용한 공리, 빌드 도구도 신뢰 가정에 포함됩니다. 수학적 종료 정리는 실행 한도와 독립적이며, 큰 입력에는 자원 한계가 있습니다.
-
-다음 과제는 텍스트 형식의 왕복 증명과 부트스트랩에 사용할 Lean 부분집합의 형식화입니다. 현재 단계에서는 자기 자신을 번역하지 않습니다.
+증명은 Lean `String`인 외부 입력에서 시작해 자체 정의한 구체적 출력 문법과 해석까지 이어집니다. 실제 Lean 파서·elaborator·커널 전체, 터미널 I/O, 네이티브 코드 생성 및 자원 제한은 [남은 신뢰 경계](docs/TCB.md)입니다. 생성 파일 재검사는 이 경계에 대한 회귀 시험입니다. 자기 호스팅은 [후속 단계](ROADMAP.md)에 있습니다.

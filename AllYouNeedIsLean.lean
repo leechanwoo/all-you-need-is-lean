@@ -4,3 +4,5 @@ import AllYouNeedIsLean.Evaluation
 import AllYouNeedIsLean.Core
 import AllYouNeedIsLean.Backend
 import AllYouNeedIsLean.Codec
+import AllYouNeedIsLean.Text
+import AllYouNeedIsLean.EndToEnd
