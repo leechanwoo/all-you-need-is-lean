@@ -1,0 +1,6 @@
+name = "all-you-need-is-lean"
+version = "0.1.0"
+defaultTargets = ["AllYouNeedIsLean"]
+
+[[lean_lib]]
+name = "AllYouNeedIsLean"

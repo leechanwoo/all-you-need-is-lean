@@ -1,0 +1,5 @@
+/.lake/
+/.direnv/
+/result
+.DS_Store
+/.nix-vscode/
