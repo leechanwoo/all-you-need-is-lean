@@ -37,7 +37,7 @@ inductive TreeForm : String → Tree → Prop where
 inductive File : String → Term → Tree → Term → Ty → Nat → Prop where
   | mk : TermForm src t → TreeForm ir x → TermForm dst v → TypeForm tyStr A →
       Decimal (bytes budget) n →
-      File ("import AllYouNeedIsLean\nopen AllYouNeedIsLean AllYouNeedIsLean.STLC AllYouNeedIsLean.Core\nnamespace Generated\n\ndef original : Term := " ++ src ++
+      File ("import AllYouNeedIsLean\nopen AllYouNeedIsLean AllYouNeedIsLean.STLC AllYouNeedIsLean.Core\nnamespace Generated\nset_option maxRecDepth 8192\nset_option maxHeartbeats 4000000\n\ndef original : Term := " ++ src ++
         "\ndef program : Tree := " ++ ir ++ "\ndef result : Term := " ++ dst ++
         "\n\ntheorem typed : Typed [] original " ++ tyStr ++
         " := sound rfl\ntheorem recovered : decode program = some original := rfl\ntheorem verified : Steps original result ∧ Value result ∧ Reach program (encode result) :=\n  certify (n := " ++ budget ++

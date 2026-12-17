@@ -30,3 +30,22 @@ run_cmd do
       let name := (`AllYouNeedIsLean).append line.toName
       unless audited.contains name do throwError "missing audit target: {name}"
   logInfo m!"Axiom audit passed for {count} theorems"
+  let matrix ← IO.FS.readFile "policy/Obligations.md"
+  let mut index : Nat := 0
+  for row in matrix.splitOn "\n" do
+    if !(row.startsWith "| ") || row.startsWith "| 번호" then continue
+    index := index + 1
+    let ["", number, description, entries, ""] := row.splitOn "|" | throwError "malformed row {index}"
+    unless number.trimAscii.toString == toString index && !description.trimAscii.isEmpty do
+      throwError "missing obligation {index}"
+    for tag in entries.trimAscii.toString.splitOn " " do
+      let [key, expected] := tag.splitOn "/" | throwError "bad obligation reference {tag}"
+      let name := (`AllYouNeedIsLean).append key.toName
+      unless (required.splitOn "\n").contains key && audited.contains name do
+        throwError "unregistered obligation {index} {key}"
+      let deps ← collectAxioms name
+      let actual := if deps.isEmpty then "-" else
+        (if deps.contains `propext then "P" else "") ++ (if deps.contains `Quot.sound then "Q" else "")
+      unless actual == expected do throwError "axiom mismatch {index} {key} {actual}"
+  unless index == 60 do throwError "expected 60 obligations, found {index}"
+  logInfo m!"Checked {index} obligations and their axiom dependencies"

@@ -51,7 +51,7 @@ grep -Fx '"true"' "$work/result"
 # Keep the source and expected result fixed. The final mutation refuses all steps.
 for mutation in '/^def program/s/slot 0/slot 1/' \
                 '/^def program/s/(.atom 0) (.atom 1)/(.atom 1) (.atom 0)/' \
-                's/(n := 512)/(n := 0)/'; do
+                's/(n := 2)/(n := 0)/'; do
   sed "$mutation" "$work/Generated.lean" > "$work/Mutant.lean"
   if lean "$work/Mutant.lean" > "$work/log" 2>&1; then
     echo "surviving mutation: $mutation" >&2
@@ -63,3 +63,35 @@ done
 lean --run Tests.lean > "$work/Samples.lean"
 lean "$work/Samples.lean" > "$work/results"
 test "$(wc -l < "$work/results")" -eq 32
+
+"$cli" recover < "$work/Generated.lean" > "$work/recovered"
+diff examples/not.stlc "$work/recovered"
+"$cli" lean < "$work/recovered" > "$work/again"
+diff "$work/Generated.lean" "$work/again"
+echo 'lam bool lam bool var 1' | "$cli" lean | "$cli" recover | grep -Fx 'lam bool lam bool var 1'
+
+# A small higher-order term whose CBV reduction takes more than 512 steps.
+term='lam bool var 0'
+for i in 1 2 3 4 5 6 7 8 9; do
+  term="app lam arr bool bool lam bool app var 1 app var 1 var 0 $term"
+done
+echo "app $term true" > "$work/long"
+if "$cli" lean 512 < "$work/long" > "$work/log" 2>&1; then exit 1; fi
+grep -F 'budget exhausted' "$work/log"
+"$cli" lean < "$work/long" > "$work/Long.lean"
+"$cli" recover < "$work/Long.lean" > "$work/roundtrip"
+diff "$work/long" "$work/roundtrip"
+grep '^  certify' "$work/Long.lean"
+lean "$work/Long.lean" | grep -Fx '"true"'
+bash policy/mutations.sh "$work"
+
+check_error() {
+  local input=$1 expected=$2
+  if echo "$input" | "$cli" lean 0 > "$work/out" 2> "$work/err"; then exit 1; fi
+  test ! -s "$work/out"
+  grep -Fx "$expected" "$work/err"
+}
+check_error 'app var 1' 'syntax error'
+check_error 'app true var 1' 'open term'
+check_error 'app true false' 'ill-typed term'
+check_error 'app lam bool var 0 false' 'evaluation budget exhausted'

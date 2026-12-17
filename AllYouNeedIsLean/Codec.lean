@@ -43,6 +43,8 @@ def render (t : Term) (x : Tree) (v : Term) (A : Ty) (fuel : Nat) : String :=
   s!"import AllYouNeedIsLean
 open AllYouNeedIsLean AllYouNeedIsLean.STLC AllYouNeedIsLean.Core
 namespace Generated
+set_option maxRecDepth 8192
+set_option maxHeartbeats 4000000
 
 def original : Term := {leanTerm t}
 def program : Tree := {leanTree x}

@@ -66,3 +66,10 @@ if lean "$work/Printer.lean" > "$work/log" 2>&1; then exit 1; fi
 grep -q 'TermForm' "$work/log"
 grep -q 'TreeForm' "$work/log"
 echo 'surface proofs rejected coordinated source and target corruption'
+
+# The policy must still fail if the proof exists but a numbered row vanishes.
+sed '/^| 37 |/d' policy/Obligations.md > "$work/Missing.md"
+sed "s@policy/Obligations.md@$work/Missing.md@" Audit.lean > "$work/Missing.lean"
+if lean "$work/Missing.lean" > "$work/log" 2>&1; then exit 1; fi
+grep -q 'missing obligation 37' "$work/log"
+echo 'audit rejected: omitted obligation 37'

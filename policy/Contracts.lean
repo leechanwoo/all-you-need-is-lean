@@ -117,3 +117,78 @@ theorem badTranslation :
   ⟨BoolExample.roundtrip, BoolExample.not_preserving⟩
 
 end AllYouNeedIsLean.Policy
+
+namespace AllYouNeedIsLean.Policy
+open STLC Core Codec Surface Laws Certificate
+
+-- Independent client obligations. No compiler, reader or observation
+-- implementation is baked into the parameters of this predicate.
+structure Release (c : String → Except String String) (r : String → Option Term)
+    (obs : Bool → Bool) : Prop where
+  verified : VerifiedTranslation c r Accepts
+  fixed : ∀ b, obs b = b
+  errors : ∀ s msg, c s = .error msg ↔ Total.Failure none s msg
+  recovery : ∀ s t o, Text TermG s t → c s = .ok o →
+    r o = some t ∧ r (o ++ "\n") = some t ∧ c (showTerm t) = .ok o
+  meaning : ∀ Γ t u A, Typed Γ t A → Typed Γ u A →
+    (ContextTree Γ A (encode t) (encode u) ↔ ∀ ρ, denote Γ ρ t A = denote Γ ρ u A)
+  allClients : ∀ Γ t u A, Typed Γ t A → Typed Γ u A →
+    (CoreContext Γ A (encode t) (encode u) ↔ Same Γ A t u)
+  fileSafety : ∀ s o, c s = .ok o → skeleton o = punctuation
+  substitutionLaw : ∀ t σ i, Slot (replace (encode ∘ σ) (encode t)) i ↔
+    ∃ j, Free t j ∧ Free (σ j) i
+  computationLaw : ∀ n t y, Count n (encode t) y ↔ ∃ u, Exact n t u ∧ encode u = y
+  typeLaw : ∀ Γ x A, check Γ x = some A →
+    ∃ t, encode t = x ∧ Typed Γ t A ∧ ∀ u, encode u = x → u = t
+  proofLaw : ∀ p j, Derives p j → TreeRule (p.map encode) (j.map encode) ∧
+    Checked (p.map encode) ∧ (p.map encode).map back = p
+  reverseLaw : ∀ q k, TreeRule q k → Derives (q.map back) (k.map back) ∧
+    (q.map back).map encode = q ∧ (k.map back).map encode = k
+  institution : ∀ Γ Δ (f : Morphism Γ Δ) (s : Sentence Γ) ρ,
+    sat ρ (sen f s) ↔ sat (reduct f ρ) s
+
+theorem release : Release Total.compile Reader.recover translation.observe where
+  verified := Certificate.verified
+  fixed _ := rfl
+  errors _ _ := Total.error_iff
+  recovery _ _ _ a e := by
+    obtain ⟨x,y,z,_⟩ := output_read a e
+    exact ⟨x,y,z⟩
+  meaning _ _ _ _ a b := contextual_iff.trans (full a b)
+  allClients _ _ _ _ := full_core
+  fileSafety _ _ h := by
+    obtain ⟨_,_,_,_,p,_⟩ := Total.compile_correct h
+    exact no_insertion p.form
+  substitutionLaw t σ i := by rw [replace_encode,slots,capture]
+  computationLaw _ _ _ := count_iff
+  typeLaw _ _ _ := image
+  proofLaw p _ h := ⟨rules_forward h,preserve_rules h,proof_inverse p⟩
+  reverseLaw _ _ h := ⟨rules_reverse h,rule_roundtrip h⟩
+  institution _ _ := satisfaction
+
+variable {c : String → Except String String} {r : String → Option Term} {obs : Bool → Bool}
+
+theorem rejects_refusal (h : Valid s) (e : c s = .error msg) : ¬Release c r obs := by
+  intro a
+  obtain ⟨_,k⟩ := (a.verified.domain s).mpr h
+  rw [e] at k
+  contradiction
+
+theorem rejects_invalid (h : ¬Valid s) (e : c s = .ok o) : ¬Release c r obs :=
+  fun a => h ((a.verified.domain s).mp ⟨o,e⟩)
+
+theorem rejects_alphabet (h : obs false = obs true ∨ ∃ b, obs b ≠ b) : ¬Release c r obs := by
+  intro a
+  rcases h with h | ⟨b,h⟩
+  · rw [a.fixed,a.fixed] at h; contradiction
+  · exact h (a.fixed b)
+
+theorem rejects_corruption (src : Text TermG s t) (e : c s = .ok o)
+    (bad : r o ≠ some t ∨ ¬∃ A v n, Typed [] t A ∧ Least t v n ∧
+      Accepts o t (encode t) v A n) : ¬Release c r obs := by
+  intro a
+  obtain ⟨u,A,v,n,p,f,g⟩ := a.verified.accurate s o e
+  cases terms.unambiguous src p.source
+  exact bad.elim (fun h => h g) (fun h => h ⟨_,_,_,p.typed,p.cost,f⟩)
+
+end AllYouNeedIsLean.Policy

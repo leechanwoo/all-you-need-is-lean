@@ -42,6 +42,7 @@ cli=.lake/build/bin/stlc
 "$cli" encode < examples/not.stlc > .lake/not.core
 "$cli" decode < .lake/not.core
 "$cli" lean < examples/not.stlc > .lake/Generated.lean
+"$cli" recover < .lake/Generated.lean
 lake env lean .lake/Generated.lean
 ```
 
@@ -58,7 +59,14 @@ Tree ::= atom Nat | slot Nat | binder Tree Tree | pair Tree Tree | select Tree T
 - 구분자는 ASCII 공백, 탭, CR, LF입니다. 자연수는 십진 숫자로 쓰며 숫자 사이에 밑줄 하나를 허용합니다. `var 00_1`은 `var 1`로 정규화됩니다. 빈 숫자, 부호, 연속 밑줄, 잘못된 키워드와 남는 토큰은 거부합니다.
 - `encode`와 `decode`는 열린 항과 타입 오류가 있는 항도 구문 그대로 다룹니다. 복원 단위는 AST이며 공백과 원문 서식은 보존하지 않습니다.
 - `binder`의 두 번째 자식에서 인덱스 범위가 확장됩니다. STLC 해석에서 원자 0과 1은 거짓과 참, 타입 위치의 2는 Bool입니다. `pair`는 타입 위치에서 화살표, 항 위치에서 적용입니다. 이 규약에 맞지 않는 트리는 디코더가 거부합니다.
-- `lean`은 닫힌 유타입 항을 받습니다. 출력은 Lean의 귀납적 자료형으로 표현한 원본과 Core 트리, 결과값, 세 정리입니다. 실행 한도는 기본 512회 전이이며 `stlc lean 2048`처럼 조정할 수 있습니다. 파서의 재귀 한도는 이 값과 별개로 토큰 수에서 결정됩니다. 입력 오류나 한도 초과 시 오류를 표준 오류로 보내고 실패 상태로 종료합니다.
+- `lean`은 닫힌 유타입 항을 받습니다. 출력은 Lean의 귀납적 자료형으로 표현한 원본과 Core 트리, 결과값, 세 정리입니다. 기본 경로는 종료 증명에 따라 필요한 최소 전이 횟수를 계산합니다. `stlc lean 2048`처럼 지정하면 한도가 적용됩니다. 기존 라이브러리 함수 `Codec.translate`의 생략 인자는 512로 유지합니다. 파서의 재귀 한도는 이 값과 별개로 토큰 수에서 결정됩니다. 입력 오류나 한도 초과 시 오류를 표준 오류로 보내고 실패 상태로 종료합니다.
+- `recover`는 현재 형식의 생성 파일에서 원본을 복원합니다. 파일 전체가 다시 생성한 텍스트와 일치해야 하며 마지막 개행 하나는 허용합니다. 원문 서식은 정규화합니다. 제한 모드 파일을 똑같이 재생성하려면 같은 한도를 사용합니다.
+
+## 전체 번역 계약
+
+[60개 명제별 근거와 의존 공리](policy/Obligations.md) · [출력과 관찰 범위](docs/adr/0002-total.md)
+
+[VerifiedTranslation](AllYouNeedIsLean/Specification.lean)의 실제 인스턴스는 [Certificate.verified](AllYouNeedIsLean/Certificate.lean)입니다. [Policy.release](policy/Contracts.lean)가 이 계약과 오류 분류, 고정 Bool 대응, 문맥적 동치, 계산·치환·증거의 양방향 관계, 상수 시그니처의 만족 조건을 함께 검사합니다. 코드 생성의 대상은 독립적으로 명세한 Lean 부분 언어입니다. 실제 Lean 구현과 이 명세의 일치에 필요한 가정은 [TCB](docs/TCB.md)에 기록합니다.
 
 ## v0.1 증명 범위
 
@@ -69,6 +77,10 @@ Tree ::= atom Nat | slot Nat | binder Tree Tree | pair Tree Tree | select Tree T
 | [M2 평가](AllYouNeedIsLean/Evaluation.lean) | 논리 관계로 닫힌 유타입 항의 값 도달과 진행을 증명합니다. Bool은 Lean의 Bool, 화살표는 함수로 해석하며 닫힌 Bool 항의 지시값은 소단계 결과와 정확히 일치합니다. |
 | [M3–4](AllYouNeedIsLean/Core.lean) | 모든 STLC AST의 왕복, 디코딩에 성공한 트리의 역방향 복원, 타입·치환·단일 전이·다단계 계산의 보존과 반영. Core는 자체 전이 함수를 사용하며 추가 Bool 관찰 결과가 없습니다. |
 | [M5–6](AllYouNeedIsLean/Backend.lean) | 동일한 전이 한도에서 두 실행 함수가 일치합니다. 생성된 파일에서 `typed`는 원본 타입, `recovered`는 복원, `verified`는 실제 Core 계산으로부터 원본과 대상의 값 도달을 증명합니다. |
+| [M7–9](AllYouNeedIsLean/Roundtrip.lean) | 기본 번역의 정의역과 실패 분류, 최소 비용, 생성 파일의 해석 유일성·증명 항 판단, 외부 원문과 생성 파일의 왕복. |
+| [M10–11](AllYouNeedIsLean/Paths.lean) | 바인딩·자유변수·치환 법칙, 정확한 단계 수와 경로 대응, 닫힌 유타입 항의 무한 경로 배제. |
+| [M12](AllYouNeedIsLean/Contexts.lean) | 모든 타입에서 독립 Core 해석과 일치하고 닫는 Bool 문맥에서 완전 추상성이 성립합니다. 구문 검사까지 허용할 때의 반례를 포함합니다. |
+| [M13–15](AllYouNeedIsLean/Composition.lean) | 실제 파일 결과로의 번역 합성, 유도 트리 복원, 등식 만족 조건, 통합 계약. |
 
 ## 원문에서 출력까지
 
@@ -87,5 +99,7 @@ Tree ::= atom Nat | slot Nat | binder Tree Tree | pair Tree Tree | select Tree T
 - [test.sh](test.sh)는 실제 CLI의 입출력, 오류 처리, 인덱스 변경·분기 반전·전이 예산 0으로 평가를 거부하는 변이의 검출을 확인합니다.
 - [음성 검사](policy/negative.sh)는 정리 삭제·개명·약화, 양쪽 의미론의 상수화, 감사 누락을 주입합니다. 외부 입력 `true`를 원본과 대상에서 함께 `false`로 인쇄하면 그 파일 자체는 Lean 검사를 통과하지만 독립 출력 문법 증명이 실패하는 경우도 재현합니다.
 - [CI](.github/workflows/verify.yml)는 신뢰하는 기준 커밋과 정책 변경을 비교합니다. 실제 관리자 승인 및 원격 브랜치 보호에는 [저장소 외부 절차](docs/TCB.md)가 필요합니다.
+- [16개 변이](policy/mutations.sh)는 성공·거부, 관찰 대응, 바인딩, 분기, 단계 수, 선언·증명 항 훼손과 삽입을 시험합니다. 1032회 전이가 필요한 항은 512 한도에서 실패하고 기본 경로에서는 복원과 실제 Lean 검사까지 통과합니다.
+- Apple Silicon macOS에서 `git diff --check`, `nix flake check -L`, `nix develop -c lake build`로 확인합니다. Linux 실행 여부는 별도 CI 결과로 판단합니다.
 
 증명은 Lean `String`인 외부 입력에서 시작해 자체 정의한 구체적 출력 문법과 해석까지 이어집니다. 실제 Lean 파서·elaborator·커널 전체, 터미널 I/O, 네이티브 코드 생성 및 자원 제한은 [남은 신뢰 경계](docs/TCB.md)입니다. 생성 파일 재검사는 이 경계에 대한 회귀 시험입니다. 자기 호스팅은 [후속 단계](ROADMAP.md)에 있습니다.

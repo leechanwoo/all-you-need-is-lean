@@ -1,14 +1,19 @@
 import AllYouNeedIsLean
-open AllYouNeedIsLean.Codec
+open AllYouNeedIsLean Codec
 
 def main (args : List String) : IO UInt32 := do
-  let (cmd, fuel) ← match args with
-    | [cmd] => pure (cmd, 512)
-    | ["lean", n] => do
-      let .ok limit := number (bytes n) | throw (IO.userError "expected a natural step limit")
-      pure ("lean", limit)
-    | _ => throw (IO.userError "usage: stlc (encode|decode|lean [steps]) < input")
   let input ← (← IO.getStdin).readToEnd
-  match translate cmd input fuel with
+  let result := match args with
+    | ["lean"] => Total.compile input
+    | ["lean", n] => do
+      let limit ← number (bytes n)
+      Total.compileWith (some limit) input
+    | ["recover"] => match Reader.recover input with
+      | some t => .ok (showTerm t)
+      | none => .error "invalid generated file"
+    | ["encode"] => translate "encode" input
+    | ["decode"] => translate "decode" input
+    | _ => .error "usage: stlc (encode|decode|recover|lean [steps]) < input"
+  match result with
   | .ok text => IO.println text; return 0
   | .error msg => IO.eprintln msg; return 1

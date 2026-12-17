@@ -6,3 +6,13 @@ import AllYouNeedIsLean.Backend
 import AllYouNeedIsLean.Codec
 import AllYouNeedIsLean.Text
 import AllYouNeedIsLean.EndToEnd
+import AllYouNeedIsLean.Total
+import AllYouNeedIsLean.Reader
+import AllYouNeedIsLean.Contexts
+import AllYouNeedIsLean.Paths
+import AllYouNeedIsLean.Certificate
+import AllYouNeedIsLean.Composition
+import AllYouNeedIsLean.Roundtrip
+import AllYouNeedIsLean.TreeRules
+import AllYouNeedIsLean.Coverage
+import AllYouNeedIsLean.Boundary

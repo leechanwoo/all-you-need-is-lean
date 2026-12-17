@@ -8,7 +8,7 @@ protected=(
   CONSTITUTION.md AGENTS.md ROADMAP.md docs/adr docs/TCB.md
   policy Audit.lean Tests.lean test.sh examples
   .github .gitattributes flake.nix flake.lock lakefile.toml lake-manifest.json lean-toolchain
-  AllYouNeedIsLean.lean AllYouNeedIsLean/Surface.lean
+  Main.lean AllYouNeedIsLean.lean AllYouNeedIsLean
   AllYouNeedIsLean/{Lexer,Parser,Text,EndToEnd,Foundation,STLC,Evaluation,Core}.lean
 )
 if git diff --quiet --no-ext-diff --no-renames "$base" "$candidate" -- "${protected[@]}"; then
